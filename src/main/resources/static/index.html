@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Messenger</title>
+<script>
+  window.onload = function() {
+	  const form = document.getElementById("form");
+		form.addEventListener("submit", function (e) {
+		  e.preventDefault();
+		
+		  var formData = new FormData(form);
+		  
+		  var message = formData.get("message");
+		  
+		  console.log("Encrypting Message : " + message);
+		  
+		  var cipherText = encrypt(message);
+		  
+		  console.log("Encrypted Message : " + cipherText);
+		  
+		  console.log("Decrypting Message : " + cipherText);
+		  
+		  var plainText = decrypt(cipherText);
+		  
+		  console.log("Decrypted Message : " + plainText);
+		  // output as an object
+		  console.log(Object.fromEntries(formData));
+		  
+		  	var newMessage = document.createElement("div");
+			newMessage.setAttribute("class", "container darker");
+				
+			var newAvantar = document.createElement("img");
+			newAvantar.setAttribute("src", "/chat-app/img/p2.jpg");
+			newAvantar.setAttribute("alt", "Avatar");
+			newAvantar.setAttribute("class", "right");
+			newAvantar.setAttribute("style", "width:100%;");
+			newMessage.appendChild(newAvantar);
+			
+			var newText = document.createElement("p");
+			newText.innerHTML = plainText;
+			newMessage.appendChild(newText);
+			
+			var newTime = document.createElement("span");
+			newTime.innerHTML = "11:05";
+			newTime.setAttribute("class", "time-left");
+			newMessage.appendChild(newTime);
+			document.getElementById("main").appendChild(newMessage);
+	  
+	});
+  }
+  
+  function encrypt(message) {
+	    var encryptUrl = "http://localhost:8080/chat-app/send-message";
+	    var params = "message=" + message;
+	    var xmlHttp = new XMLHttpRequest();
+	    xmlHttp.open( "POST", encryptUrl, false ); // false for synchronous request
+	    xmlHttp.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+	    xmlHttp.send(params);
+	    return xmlHttp.responseText;
+  }
+	
+   function decrypt(message) {
+	    var decryptUrl = "http://localhost:8080/chat-app/receive-message";
+	    var params = "message=" + message;
+	    var xmlHttp = new XMLHttpRequest();
+	    xmlHttp.open( "POST", decryptUrl, false ); // false for synchronous request
+	    xmlHttp.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+	    xmlHttp.send(params);
+	    return xmlHttp.responseText;
+  } 
+
+</script>
+<style>
+body {
+  margin: 0 auto;
+  max-width: 800px;
+  padding: 0 20px;
+}
+
+.container {
+  border: 2px solid #dedede;
+  background-color: #f1f1f1;
+  border-radius: 5px;
+  padding: 10px;
+  margin: 10px 0;
+}
+
+.darker {
+  border-color: #ccc;
+  background-color: #ddd;
+}
+
+.container::after {
+  content: "";
+  clear: both;
+  display: table;
+}
+
+.container img {
+  float: left;
+  max-width: 60px;
+  width: 100%;
+  margin-right: 20px;
+  border-radius: 50%;
+}
+
+.container img.right {
+  float: right;
+  margin-left: 20px;
+  margin-right:0;
+}
+
+.time-right {
+  float: right;
+  color: #aaa;
+}
+
+.time-left {
+  float: left;
+  color: #999;
+}
+</style>
+</head>
+<body>
+
+<h2>CS7530 Chat Messages</h2>
+
+<div class="container">
+  <img src="/chat-app/img/p1.jpg" alt="Avatar" style="width:100%;">
+  <p>Hello. How are you today?</p>
+  <span class="time-right">11:00</span>
+</div>
+
+<div class="container darker">
+  <img src="/chat-app/img/p2.jpg" alt="Avatar" class="right" style="width:100%;">
+  <p>Hey! I'm fine. Working on my CS7530 Cryptographic project!</p>
+  <span class="time-left">11:01</span>
+</div>
+
+<div class="container">
+  <img src="/chat-app/img/p1.jpg" alt="Avatar" style="width:100%;">
+  <p>Awesome! So, what encryption method are you going to implement?</p>
+  <span class="time-right">11:02</span>
+</div>
+
+<div class="container darker">
+  <img src="/chat-app/img/p2.jpg" alt="Avatar" class="right" style="width:100%;">
+  <p>Hmm, that's a good question. Maybe 3DES, AES and RSA?</p>
+  <span class="time-left">11:05</span>
+</div>
+
+<div id="main"></div>
+
+<div class="container darker">
+	<form id = "form">
+	  <textarea alt="Avatar" name="message" class="right" style="width:100%;">Sounds great! Let's begin.</textarea><br>
+	  <input style="background-color:#596e79; color:floralwhite; float: right;" type="submit" value="Send">
+  	</form>
+</div>
+
+</body>
+</html>
