@@ -1,6 +1,5 @@
 package com.cs7530.ChatApp.web;
 
-import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -23,8 +22,10 @@ import com.cs7530.ChatApp.model.ChatMessage;
 import com.cs7530.ChatApp.service.ChatHistoryService;
 import com.cs7530.ChatApp.service.DecryptionService;
 import com.cs7530.ChatApp.service.EncryptionService;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * The real-time chat. Each open browser tab has one WebSocket "session" (a live connection).
@@ -117,8 +118,8 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
 		String text;
 		try {
 			JsonNode json = objectMapper.readTree(textMessage.getPayload());
-			text = json.path("text").asText("").strip();
-		} catch (IOException e) {
+			text = json.path("text").asString("").strip();  // Jackson 3 name (Jackson 2 called it asText)
+		} catch (JacksonException e) {
 			sendError(safeSession, "Could not read the message.");
 			return;
 		}

@@ -1,8 +1,8 @@
 package com.cs7530.ChatApp.web;
 
 import java.io.IOException;
-import java.net.URLDecoder;
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -25,7 +25,7 @@ import com.cs7530.ChatApp.service.EncryptionService;
 
 @RestController
 public class ChatMessageController {
-	private Logger logger = LoggerFactory.getLogger(ChatMessageController.class);
+	private static final Logger logger = LoggerFactory.getLogger(ChatMessageController.class);
 
 	private final EncryptionService encryptionService;
 	private final DecryptionService decryptionService;
@@ -38,24 +38,19 @@ public class ChatMessageController {
 		this.chatPdfService = chatPdfService;
 	}
 
+	// Note: chat messages arrive over the WebSocket (ChatWebSocketHandler), which saves them to the history.
+	// These two REST endpoints are kept as a simple "encrypt / decrypt this text" API.
+	// Message text is never logged: logs are not encrypted.
+
 	@PostMapping(value = "/send-message")
 	public String sendAndEncrptMessage(@RequestParam String message) {
-		logger.info("Encrpt message: " + message);
 		String ciperText = encryptionService.encrypt(message);
-		logger.info("Encrpted message: " + ciperText);
-		// Note: chat messages now arrive over the WebSocket (ChatWebSocketHandler), which saves them
-		// to the history. This REST endpoint is kept as a simple "encrypt this text" API.
-		logger.info("Encoded message: " + URLEncoder.encode(ciperText));
-		return URLEncoder.encode(ciperText);
+		return URLEncoder.encode(ciperText, StandardCharsets.UTF_8);
 	}
 
 	@PostMapping(value = "/receive-message")
 	public String receivedAndDecrptMessage(@RequestParam String message) {
-		logger.info("Decrpt message: " + message);
-		logger.info("Decoded message: " + message);
-		String plainText = decryptionService.decrypt(message);
-		logger.info("Decrpted message: " + plainText);
-		return plainText;
+		return decryptionService.decrypt(message);
 	}
 
 	/**

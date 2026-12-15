@@ -1,11 +1,8 @@
 package com.cs7530.ChatApp.config;
 
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
-
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 @Configuration
 public class AppConfig implements WebMvcConfigurer {
@@ -13,11 +10,9 @@ public class AppConfig implements WebMvcConfigurer {
 	private static final String[] CLASSPATH_RESOURCE_LOCATIONS = { "classpath:/META-INF/resources/",
 			"classpath:/resources/", "classpath:/static/", "classpath:/public/" };
 
-	
-	@Bean
-	public ObjectMapper objectMapper() {
-		return new ObjectMapper();
-	} // the ObjectMapper is a powerful tool for serializing Java objects to JSON and deserializing JSON to Java objects
+	// Note: there used to be an ObjectMapper @Bean here. Spring Boot 4 creates a JSON mapper
+	// (Jackson 3 "JsonMapper") automatically, so we use that one instead of making our own.
+	// The ObjectMapper is a tool for turning Java objects into JSON and JSON back into Java objects.
 
 	@Override
 	public void addResourceHandlers(ResourceHandlerRegistry registry) {
