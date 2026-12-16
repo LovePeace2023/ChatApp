@@ -22,7 +22,7 @@ A real-time chat web app with accounts, chat rooms and encrypted message storage
 | Encryption | BouncyCastle |
 | PDF | Apache PDFBox |
 | Tests | JUnit, AssertJ, MockMvc |
-| Build | Gradle |
+| Build | Gradle, Docker |
 | Front end | HTML, CSS and JavaScript, no framework |
 
 ## Run it on your computer
@@ -58,7 +58,22 @@ The `local` profile saves its data in a `data` folder. To start again with an em
 
 The tests start the real app with an in-memory database. They cover login, rooms, the WebSocket chat, encryption, PDF export and the limits.
 
-## Run it with MySQL
+## Run it with Docker and MySQL
+
+This starts the app and a MySQL database together. You only need Docker, not Java.
+
+1. Copy `.env.example` to `.env` and fill in your own random values.
+2. Run:
+
+```
+docker compose up --build
+```
+
+3. Open http://localhost:8080/chat-app/
+
+Stop it with Ctrl+C. The data is kept. To delete the containers **and all data**, run `docker compose down -v`.
+
+## Run it with your own MySQL
 
 Create an empty database, set these environment variables, and start the app without the `local` profile:
 

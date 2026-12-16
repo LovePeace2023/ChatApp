@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Linux (and Docker) can only run this script with Linux line endings
+gradlew text eol=lf

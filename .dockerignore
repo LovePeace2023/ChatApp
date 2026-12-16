@@ -1,0 +1,10 @@
+# Files that Docker must not copy into the image
+.git
+.gradle
+.idea
+.vscode
+.settings
+bin
+build
+data
+.env

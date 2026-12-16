@@ -38,3 +38,6 @@ out/
 
 ### Local H2 database files ###
 /data/
+
+### Real passwords for Docker ###
+.env
