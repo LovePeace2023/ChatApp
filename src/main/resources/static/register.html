@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Create account - Messenger</title>
+<link rel="stylesheet" href="auth.css">
+</head>
+<body>
+<h2>Create account</h2>
+<form id="accountForm" method="post">
+  <label>Username
+    <input type="text" id="username" required maxlength="30" autocomplete="username" autocapitalize="none" autofocus>
+  </label>
+  <label>Password
+    <input type="password" id="password" required minlength="8" autocomplete="new-password">
+  </label>
+  <p class="hint">Username: 3-30 letters, numbers or _ (saved in lower case).<br>Password: at least 8 characters.</p>
+  <div id="error" class="error" role="alert"></div>
+  <button type="submit" id="submitButton">Create account</button>
+</form>
+<p>Already have an account? <a href="login.html">Log in</a></p>
+<script src="auth.js"></script>
+<script>setUpAccountForm(register);</script>
+</body>
+</html>

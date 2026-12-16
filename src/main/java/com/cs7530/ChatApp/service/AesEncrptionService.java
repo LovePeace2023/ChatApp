@@ -1,25 +1,18 @@
 package com.cs7530.ChatApp.service;
 
-import static com.cs7530.ChatApp.crypto.CryptoUtil.ALGORITHM_NAME;
-import static com.cs7530.ChatApp.crypto.CryptoUtil.ALGORITHM_TYPE;
-import static com.cs7530.ChatApp.crypto.CryptoUtil.ITERATION_COUNT;
-import static com.cs7530.ChatApp.crypto.CryptoUtil.IV;
-import static com.cs7530.ChatApp.crypto.CryptoUtil.KEY_LENGTH;
-import static com.cs7530.ChatApp.crypto.CryptoUtil.SALT;
-import static com.cs7530.ChatApp.crypto.CryptoUtil.SECRET_KEY;
+import static com.cs7530.ChatApp.crypto.CryptoUtil.BOUNCY_CASTLE;
+import static com.cs7530.ChatApp.crypto.CryptoUtil.CIPHER_TRANSFORMATION;
+import static com.cs7530.ChatApp.crypto.CryptoUtil.GCM_IV_LENGTH;
+import static com.cs7530.ChatApp.crypto.CryptoUtil.GCM_TAG_LENGTH;
 
 import java.nio.charset.StandardCharsets;
-import java.security.spec.KeySpec;
+import java.security.SecureRandom;
 import java.util.Base64;
 
 import javax.crypto.Cipher;
-import javax.crypto.SecretKey;
-import javax.crypto.SecretKeyFactory;
-import javax.crypto.spec.IvParameterSpec;
-import javax.crypto.spec.PBEKeySpec;
+import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
-import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -27,43 +20,43 @@ import org.springframework.stereotype.Service;
 @Service
 public class AesEncrptionService implements EncryptionService {
 
-	private Logger logger = LoggerFactory.getLogger(AesEncrptionService.class);
+	private static final Logger logger = LoggerFactory.getLogger(AesEncrptionService.class);
+
+	// SecureRandom makes random numbers that are safe for cryptography.
+	private final SecureRandom secureRandom = new SecureRandom();
+
+	// The AES key, made once at startup by CryptoConfig and given to us by Spring.
+	private final SecretKeySpec secretKeySpec;
+
+	public AesEncrptionService(SecretKeySpec chatAesKey) {
+		this.secretKeySpec = chatAesKey;
+	}
 
 	@Override
 	public String encrypt(String strToEncrypt) {
-
-		long start = System.currentTimeMillis();
-
-		logger.info("start encrption");
-		logger.info("strToEncrypt {}", strToEncrypt);
+		// Never log the message itself: logs are not encrypted.
 		try {
-			IvParameterSpec ivspec = new IvParameterSpec(IV);
+			// 1. Make a brand-new random IV for this message.
+			byte[] iv = new byte[GCM_IV_LENGTH];
+			secureRandom.nextBytes(iv);
+			GCMParameterSpec gcmSpec = new GCMParameterSpec(GCM_TAG_LENGTH, iv);
 
-			SecretKeyFactory factory = SecretKeyFactory.getInstance(ALGORITHM_NAME);
+			// 2. Encrypt with AES in GCM mode, using the random IV.
+			Cipher cipher = Cipher.getInstance(CIPHER_TRANSFORMATION, BOUNCY_CASTLE);
+			cipher.init(Cipher.ENCRYPT_MODE, secretKeySpec, gcmSpec);
+			byte[] cipherBytes = cipher.doFinal(strToEncrypt.getBytes(StandardCharsets.UTF_8));
 
-			KeySpec spec = new PBEKeySpec(SECRET_KEY, SALT, ITERATION_COUNT, KEY_LENGTH);
+			// 3. Put the IV in front of the encrypted bytes: [ IV (12 bytes) | encrypted text ].
+			// The IV is not secret; the receiver needs it to decrypt.
+			byte[] ivAndCipher = new byte[iv.length + cipherBytes.length];
+			System.arraycopy(iv, 0, ivAndCipher, 0, iv.length);
+			System.arraycopy(cipherBytes, 0, ivAndCipher, iv.length, cipherBytes.length);
 
-			SecretKey secretKey = factory.generateSecret(spec);
-
-			SecretKeySpec secretKeySpec = new SecretKeySpec(secretKey.getEncoded(), ALGORITHM_TYPE);
-
-			Cipher cipher = Cipher.getInstance("AES", new BouncyCastleProvider());
-
-			cipher.init(Cipher.ENCRYPT_MODE, secretKeySpec, ivspec);
-
-			long finish = System.currentTimeMillis();
-			long timeElapsed = finish - start;
-
-			logger.info("complete encrption, took : {} milliseconds ", timeElapsed);
-
-			String out = Base64.getEncoder()
-					.encodeToString(cipher.doFinal(strToEncrypt.getBytes(StandardCharsets.UTF_8)));
-
-			logger.info("Encrypted string {}", out);
-			return out;
+			// 4. Turn the bytes into normal text with Base64.
+			return Base64.getEncoder().encodeToString(ivAndCipher);
 		} catch (Exception e) {
-			System.out.println("Error while encrypting: " + e.toString());
+			logger.warn("Encryption failed: {}", e.getClass().getSimpleName());
+			return null;
 		}
-		return null;
 	}
 }
