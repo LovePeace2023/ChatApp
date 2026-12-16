@@ -6,6 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Messenger</title>
+<script src="auth.js"></script>
 <script>
   // The browser's time zone, e.g. "America/New_York"
   var userZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -16,24 +17,40 @@
   // new messages to us the moment anyone sends one (no page refresh, no polling).
   // =====================================================================
   var socket = null;   // the open WebSocket connection, or null when not connected
-  var myName = "";     // the name this user joined with
+  var myName = "";     // the logged-in user's name (from the server)
 
-  // Connect to the chat server with the name in the "Your name" box.
+  // Ask the server who is logged in. If nobody is, go to the login page.
+  function loadMe() {
+    return fetch("me").then(function (response) {
+      if (response.status === 401) {
+        location.href = "login.html";
+        return false;
+      }
+      if (!response.ok) { throw new Error("Server error " + response.status); }
+      return response.json().then(function (me) {
+        myName = me.username;
+        document.getElementById("myName").textContent = myName;
+        return true;
+      });
+    });
+  }
+
+  function logOut() {
+    postForm("logout").then(function (response) {
+      if (!response.ok && response.status !== 401) { throw new Error("error " + response.status); }
+      location.href = "login.html";
+    }).catch(function (error) {
+      alert("Could not log out (" + error.message + "). Please try again.");
+    });
+  }
+
+  // Connect to the chat server. It knows our name from the login session.
   function joinChat() {
-    var name = document.getElementById("nameInput").value.trim();
-    if (!name) {
-      alert("Please enter your name.");
-      return;
-    }
-    if (name.length > 30) {
-      alert("Please use a name with at most 30 characters.");
-      return;
-    }
-    myName = name;
+    if (socket) { return; }  // already connected
 
     // ws:// for http pages, wss:// (encrypted with TLS) for https pages.
     var protocol = (location.protocol === "https:") ? "wss://" : "ws://";
-    var url = protocol + location.host + "/chat-app/ws/chat?name=" + encodeURIComponent(name);
+    var url = protocol + location.host + "/chat-app/ws/chat";
 
     setStatus("Connecting...", "connecting");
     socket = new WebSocket(url);
@@ -62,11 +79,13 @@
       }
     };
 
-    // Connection closed (user left, server stopped, network problem, or name rejected).
+    // Connection closed (user left, server stopped, network problem, or login ended).
     socket.onclose = function (event) {
       socket = null;
       setJoined(false);
       setStatus("Not connected" + (event.reason ? ": " + event.reason : ""), "offline");
+      // If the login has ended, this goes to the login page. If the server is down, just stay here.
+      loadMe().catch(function () {});
     };
   }
 
@@ -156,7 +175,6 @@
   // ---------- Page state ----------
 
   function setJoined(joined) {
-    document.getElementById("nameInput").disabled = joined;
     document.getElementById("joinButton").style.display = joined ? "none" : "inline-block";
     document.getElementById("leaveButton").style.display = joined ? "inline-block" : "none";
     document.getElementById("messageInput").disabled = !joined;
@@ -207,6 +225,10 @@
 
     fetch(url)
       .then(function (response) {
+        if (response.status === 401) {
+          location.href = "login.html";
+          throw new Error("Your login has ended. Please log in again.");
+        }
         if (!response.ok) {
           // The server sends a plain-text reason for errors (for example a bad time range).
           return response.text().then(function (reason) {
@@ -277,13 +299,16 @@
         sendMessage(e);
       }
     });
-    // Press Enter in the name box to join.
-    document.getElementById("nameInput").addEventListener("keydown", function (e) {
-      if (e.key === "Enter") { joinChat(); }
-    });
 
     setJoined(false);
-    setStatus("Not connected. Enter your name and click Join.", "offline");
+    setStatus("Not connected", "offline");
+
+    // Join automatically after login.
+    loadMe().then(function (loggedIn) {
+      if (loggedIn) { joinChat(); }
+    }).catch(function () {
+      setStatus("Could not reach the server. Refresh the page to try again.", "offline");
+    });
   };
 </script>
 <style>
@@ -497,11 +522,12 @@ body {
   <div class="range-hint">Times are in your local time zone (<span id="zoneName"></span>). Leave a box empty for "no limit".</div>
 </div>
 
-<!-- Join the real-time chat with a name -->
+<!-- Who is logged in, and buttons to join or leave the real-time chat -->
 <div class="join-bar">
-  <label>Your name <input type="text" id="nameInput" maxlength="30" placeholder="e.g. Alice"></label>
+  <label>Logged in as <strong id="myName"></strong></label>
   <button type="button" id="joinButton" class="pdf-button inline-button" onclick="joinChat()">Join chat</button>
   <button type="button" id="leaveButton" class="pdf-button inline-button close-button" onclick="leaveChat()">Leave</button>
+  <button type="button" class="pdf-button inline-button close-button" onclick="logOut()">Log out</button>
   <span id="status" class="status offline"></span>
 </div>
 

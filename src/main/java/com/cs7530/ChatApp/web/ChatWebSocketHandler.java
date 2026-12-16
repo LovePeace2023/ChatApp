@@ -1,7 +1,6 @@
 package com.cs7530.ChatApp.web;
 
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
+import java.security.Principal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,7 +15,6 @@ import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
-import org.springframework.web.util.UriComponentsBuilder;
 
 import com.cs7530.ChatApp.model.ChatMessage;
 import com.cs7530.ChatApp.service.ChatHistoryService;
@@ -31,7 +29,7 @@ import tools.jackson.databind.ObjectMapper;
  * The real-time chat. Each open browser tab has one WebSocket "session" (a live connection).
  *
  * What happens:
- *  1. A user connects to ws://.../chat-app/ws/chat?name=Alice
+ *  1. A logged-in user connects to ws://.../chat-app/ws/chat (no login -> Spring Security refuses)
  *     -> we remember the session, send them the recent history, and tell everyone "Alice joined".
  *  2. A user sends {"text": "Hi"}
  *     -> we ENCRYPT it (AES-GCM), save the encrypted copy in the history,
@@ -49,7 +47,6 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
 
 	private static final Logger logger = LoggerFactory.getLogger(ChatWebSocketHandler.class);
 
-	private static final int MAX_NAME_LENGTH = 30;
 	private static final int MAX_MESSAGE_LENGTH = 1000;
 	private static final int HISTORY_COUNT = 50;  // how many old messages a new user sees
 	private static final String NAME = "name";    // key for the user's name in the session
@@ -80,11 +77,13 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
 	// ---------- 1. Someone connects ----------
 	@Override
 	public void afterConnectionEstablished(WebSocketSession session) throws Exception {
-		String name = readName(session);
-		if (name == null) {
-			session.close(CloseStatus.POLICY_VIOLATION.withReason("Please enter a name (1-" + MAX_NAME_LENGTH + " characters)."));
+		// The name comes from the LOGIN, never from the browser, so nobody can pretend to be someone else.
+		Principal user = session.getPrincipal();
+		if (user == null) {
+			session.close(CloseStatus.POLICY_VIOLATION.withReason("Please log in."));
 			return;
 		}
+		String name = user.getName();
 		session.getAttributes().put(NAME, name);
 
 		// A plain WebSocketSession must not be used by two threads at once.
@@ -165,23 +164,6 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
 
 	// ---------- Helpers ----------
 
-	/** Read and check ?name=... from the connection address. Returns null if it's not valid. */
-	private String readName(WebSocketSession session) {
-		if (session.getUri() == null) {
-			return null;
-		}
-		String raw = UriComponentsBuilder.fromUri(session.getUri()).build().getQueryParams().getFirst(NAME);
-		if (raw == null) {
-			return null;
-		}
-		String name = URLDecoder.decode(raw, StandardCharsets.UTF_8).strip();
-		boolean hasControlChars = name.chars().anyMatch(Character::isISOControl);
-		if (name.isEmpty() || name.length() > MAX_NAME_LENGTH || hasControlChars) {
-			return null;
-		}
-		return name;
-	}
-
 	private Map<String, Object> chatPayload(ChatMessage message, String plainText) {
 		Map<String, Object> payload = new LinkedHashMap<>();
 		payload.put("type", "chat");
@@ -195,6 +177,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
 	private Map<String, Object> systemPayload(String text) {
 		List<String> users = sessions.values().stream()
 				.map(s -> (String) s.getAttributes().get(NAME))
+				.distinct()  // one person with two open tabs is listed once
 				.sorted(String.CASE_INSENSITIVE_ORDER)
 				.toList();
 		Map<String, Object> payload = new LinkedHashMap<>();

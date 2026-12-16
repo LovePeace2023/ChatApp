@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in - Messenger</title>
+<link rel="stylesheet" href="auth.css">
+</head>
+<body>
+<h2>Log in</h2>
+<form id="accountForm" method="post">
+  <label>Username
+    <input type="text" id="username" required maxlength="30" autocomplete="username" autocapitalize="none" autofocus>
+  </label>
+  <label>Password
+    <input type="password" id="password" required autocomplete="current-password">
+  </label>
+  <div id="error" class="error" role="alert"></div>
+  <button type="submit" id="submitButton">Log in</button>
+</form>
+<p>New here? <a href="register.html">Create an account</a></p>
+<script src="auth.js"></script>
+<script>setUpAccountForm(logIn);</script>
+</body>
+</html>
