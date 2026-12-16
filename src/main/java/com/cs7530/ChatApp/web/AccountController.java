@@ -11,22 +11,31 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.cs7530.ChatApp.limit.RateLimits;
 import com.cs7530.ChatApp.service.UserService;
 import com.cs7530.ChatApp.service.UsernameTakenException;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 /** Creating an account, and "who am I?". Login and logout are handled by Spring Security (see SecurityConfig). */
 @RestController
 public class AccountController {
 
 	private final UserService userService;
+	private final RateLimits limits;
 
-	public AccountController(UserService userService) {
+	public AccountController(UserService userService, RateLimits limits) {
 		this.userService = userService;
+		this.limits = limits;
 	}
 
-	/** 201 = created, 400 = breaks a rule, 409 = the username is taken. */
+	/** 201 = created, 400 = breaks a rule, 409 = the username is taken, 429 = too many tries. */
 	@PostMapping("/register")
-	public ResponseEntity<String> register(@RequestParam String username, @RequestParam String password) {
+	public ResponseEntity<String> register(@RequestParam String username, @RequestParam String password,
+			HttpServletRequest request) {
+		if (!limits.registerPerAddress.tryUse(request.getRemoteAddr())) {
+			return textError(HttpStatus.TOO_MANY_REQUESTS, "Too many new accounts. Please try again in an hour.");
+		}
 		try {
 			userService.register(username, password);
 			return ResponseEntity.status(HttpStatus.CREATED).build();

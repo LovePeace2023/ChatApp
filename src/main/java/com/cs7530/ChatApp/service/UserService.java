@@ -71,7 +71,7 @@ public class UserService implements UserDetailsService {
 	}
 
 	/** "Alice" and "alice" are the same person, so names are always saved in lower case. */
-	private static String normalize(String username) {
+	public static String normalize(String username) {
 		return username.strip().toLowerCase(Locale.ROOT);
 	}
 }

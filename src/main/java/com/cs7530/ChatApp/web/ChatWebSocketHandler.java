@@ -18,6 +18,7 @@ import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorato
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import com.cs7530.ChatApp.limit.RateLimits;
 import com.cs7530.ChatApp.model.ChatMessage;
 import com.cs7530.ChatApp.model.Room;
 import com.cs7530.ChatApp.service.ChatHistoryService;
@@ -72,14 +73,17 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
 	private final DecryptionService decryptionService;
 	private final ChatHistoryService chatHistoryService;
 	private final RoomService roomService;
+	private final RateLimits limits;
 	private final ObjectMapper objectMapper;  // turns Java maps into JSON text and back
 
 	public ChatWebSocketHandler(EncryptionService encryptionService, DecryptionService decryptionService,
-			ChatHistoryService chatHistoryService, RoomService roomService, ObjectMapper objectMapper) {
+			ChatHistoryService chatHistoryService, RoomService roomService, RateLimits limits,
+			ObjectMapper objectMapper) {
 		this.encryptionService = encryptionService;
 		this.decryptionService = decryptionService;
 		this.chatHistoryService = chatHistoryService;
 		this.roomService = roomService;
+		this.limits = limits;
 		this.objectMapper = objectMapper;
 	}
 
@@ -127,6 +131,12 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
 		String name = (String) session.getAttributes().get(NAME);
 		Long roomId = (Long) session.getAttributes().get(ROOM_ID);
 		if (safeSession == null || name == null || roomId == null) {
+			return;
+		}
+
+		// Counted per person, so opening more tabs doesn't give anyone more messages.
+		if (!limits.messagesPerUser.tryUse(name)) {
+			sendError(safeSession, "You are sending messages too fast. Please wait a few seconds.");
 			return;
 		}
 

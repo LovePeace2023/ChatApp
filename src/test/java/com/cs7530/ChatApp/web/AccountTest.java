@@ -87,8 +87,14 @@ class AccountTest {
 		mockMvc.perform(get("/rooms/1/history/pdf")).andExpect(status().isUnauthorized());
 		mockMvc.perform(get("/me")).andExpect(status().isUnauthorized());
 		mockMvc.perform(get("/rooms")).andExpect(status().isUnauthorized());
-		mockMvc.perform(post("/receive-message").param("message", "x").with(csrf())).andExpect(status().isUnauthorized());
+		mockMvc.perform(post("/rooms").param("name", "my-room").with(csrf())).andExpect(status().isUnauthorized());
 		mockMvc.perform(get("/index.html").header("Accept", "text/html")).andExpect(redirectedUrl("/login.html"));
+	}
+
+	@Test
+	void oldDecryptAddressIsGone() throws Exception {
+		mockMvc.perform(post("/receive-message").param("message", "x").with(csrf()).with(user("alice")))
+				.andExpect(status().is4xxClientError());
 	}
 
 	@Test

@@ -46,7 +46,7 @@ import tools.jackson.databind.json.JsonMapper;
  * Starts the real app on a random port and talks to it with real WebSocket clients
  * (Java's built-in java.net.http.WebSocket), like browsers would.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "chat.limits.messages-per-user=10")
 @ActiveProfiles("test")
 @ExtendWith(OutputCaptureExtension.class)
 class ChatWebSocketIntegrationTest {
@@ -153,6 +153,20 @@ class ChatWebSocketIntegrationTest {
 		alice.send("\u4f60".repeat(1000)); // a Chinese character: 3 bytes each, the most per character
 		assertThat(alice.next("chat").get("text").asString()).hasSize(1000);
 		alice.close();
+	}
+
+	@Test
+	void sendingTooFastIsRefused() throws Exception {
+		TestClient frank = connect("Frank");
+		frank.next("history");
+		for (int i = 1; i <= 11; i++) {
+			frank.send("fast-" + i);
+		}
+
+		assertThat(frank.next("error").get("text").asString()).contains("too fast");
+		// Number 11 was not saved.
+		assertThat(history.findRecent(generalRoomId(), 50)).filteredOn(m -> m.sender().equals("frank")).hasSize(10);
+		frank.close();
 	}
 
 	@Test

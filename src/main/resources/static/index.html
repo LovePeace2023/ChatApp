@@ -71,7 +71,7 @@
         location.href = "login.html";
         return;
       }
-      if (response.status === 400 || response.status === 409) {
+      if ([400, 409, 429].includes(response.status)) {
         return response.text().then(function (reason) { throw new Error(reason); });
       }
       if (!response.ok) { throw new Error("Could not create the room (error " + response.status + ")."); }
@@ -127,6 +127,8 @@
         addSystemMessage(data.text);
         setStatus("Connected as " + myName + " · " + data.online + " online: " + data.users.join(", "), "online");
       } else if (data.type === "error") {
+        var box = document.getElementById("messageInput");
+        if (!box.value) { box.value = lastSent; }  // the message was not sent, so put it back
         alert(data.text);
       }
     };
@@ -149,6 +151,8 @@
     }
   }
 
+  var lastSent = "";  // so we can give the text back if the server refuses it
+
   // Send the text in the message box to the server as JSON: {"text": "..."}
   function sendMessage(event) {
     event.preventDefault();
@@ -158,6 +162,7 @@
       return;
     }
     socket.send(JSON.stringify({ text: text }));
+    lastSent = text;
     box.value = "";
     box.focus();
   }

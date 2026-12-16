@@ -1,8 +1,6 @@
 package com.cs7530.ChatApp.web;
 
 import java.io.IOException;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -16,46 +14,24 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.cs7530.ChatApp.model.Room;
 import com.cs7530.ChatApp.service.ChatPdfService;
-import com.cs7530.ChatApp.service.DecryptionService;
-import com.cs7530.ChatApp.service.EncryptionService;
 import com.cs7530.ChatApp.service.RoomService;
 
+/** Downloads a room's chat history. The live messages are handled by ChatWebSocketHandler. */
 @RestController
 public class ChatMessageController {
 	private static final Logger logger = LoggerFactory.getLogger(ChatMessageController.class);
 
-	private final EncryptionService encryptionService;
-	private final DecryptionService decryptionService;
 	private final ChatPdfService chatPdfService;
 	private final RoomService roomService;
 
-	public ChatMessageController(EncryptionService encryptionService, DecryptionService decryptionService,
-			ChatPdfService chatPdfService, RoomService roomService) {
-		this.encryptionService = encryptionService;
-		this.decryptionService = decryptionService;
+	public ChatMessageController(ChatPdfService chatPdfService, RoomService roomService) {
 		this.chatPdfService = chatPdfService;
 		this.roomService = roomService;
-	}
-
-	// Note: chat messages arrive over the WebSocket (ChatWebSocketHandler), which saves them to the history.
-	// These two REST endpoints are kept as a simple "encrypt / decrypt this text" API.
-	// Message text is never logged: logs are not encrypted.
-
-	@PostMapping(value = "/send-message")
-	public String sendAndEncrptMessage(@RequestParam String message) {
-		String ciperText = encryptionService.encrypt(message);
-		return URLEncoder.encode(ciperText, StandardCharsets.UTF_8);
-	}
-
-	@PostMapping(value = "/receive-message")
-	public String receivedAndDecrptMessage(@RequestParam String message) {
-		return decryptionService.decrypt(message);
 	}
 
 	/**

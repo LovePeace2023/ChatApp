@@ -18,6 +18,7 @@ function postForm(url, fields) {
 function logIn(username, password) {
   return postForm("login", { username: username, password: password }).then(function (response) {
     if (response.status === 401) { throw new Error("Wrong username or password."); }
+    if (response.status === 429) { return response.text().then(function (reason) { throw new Error(reason); }); }
     if (!response.ok) { throw new Error("Could not log in (error " + response.status + "). Refresh the page and try again."); }
     location.href = "./";  // go to the chat page
   });
@@ -27,7 +28,7 @@ function register(username, password) {
   return postForm("register", { username: username, password: password }).then(function (response) {
     if (!response.ok) {
       return response.text().then(function (reason) {
-        var known = response.status === 400 || response.status === 409;
+        var known = [400, 409, 429].includes(response.status);
         throw new Error(known && reason ? reason : "Could not create the account (error " + response.status + ").");
       });
     }

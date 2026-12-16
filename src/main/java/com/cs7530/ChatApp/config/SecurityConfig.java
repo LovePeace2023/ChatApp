@@ -10,7 +10,11 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
+
+import com.cs7530.ChatApp.limit.LoginLimitFilter;
+import com.cs7530.ChatApp.limit.RateLimits;
 
 /**
  * The security rules: who may open what, and how people log in and out.
@@ -23,7 +27,8 @@ import org.springframework.security.web.authentication.logout.HttpStatusReturnin
 public class SecurityConfig {
 
 	@Bean
-	public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+	public SecurityFilterChain securityFilterChain(HttpSecurity http, RateLimits limits) throws Exception {
+		LoginLimitFilter loginLimit = new LoginLimitFilter(limits);
 		http
 			// 1. Who may open what. Only login and register are public; everything else needs a login.
 			//    This includes the WebSocket, the PDF download and any endpoint we add later.
@@ -37,8 +42,13 @@ public class SecurityConfig {
 			.formLogin(form -> form
 				.loginPage("/login.html")
 				.loginProcessingUrl("/login")
-				.successHandler((request, response, user) -> response.setStatus(HttpStatus.NO_CONTENT.value()))
+				.successHandler((request, response, user) -> {
+					loginLimit.loginWorked(request);
+					response.setStatus(HttpStatus.NO_CONTENT.value());
+				})
 				.failureHandler((request, response, error) -> response.setStatus(HttpStatus.UNAUTHORIZED.value())))
+			//    Too many attempts are stopped before the password check.
+			.addFilterBefore(loginLimit, UsernamePasswordAuthenticationFilter.class)
 
 			// 3. Logout: POST /logout ends the session.
 			.logout(logout -> logout
