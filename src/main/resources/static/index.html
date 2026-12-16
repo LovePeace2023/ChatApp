@@ -35,6 +35,55 @@
     });
   }
 
+  // ---------- Rooms ----------
+
+  // Fill the room list from the server. "selectId" is the room to choose (default: general).
+  function loadRooms(selectId) {
+    return fetch("rooms").then(function (response) {
+      if (!response.ok) { throw new Error("Server error " + response.status); }
+      return response.json();
+    }).then(function (rooms) {
+      var list = document.getElementById("roomList");
+      list.innerHTML = "";
+      rooms.forEach(function (room) {
+        var option = new Option(room.name, room.id);
+        option.selected = selectId ? room.id === selectId : room.name === "general";
+        list.add(option);
+      });
+    });
+  }
+
+  // Leave the current room and join the one chosen in the list.
+  function changeRoom() {
+    if (socket) {
+      var old = socket;
+      socket = null;  // so the old connection's events are ignored
+      old.close(1000, "Changed room");
+    }
+    clearChat();
+    joinChat();
+  }
+
+  function createRoom() {
+    var box = document.getElementById("newRoomInput");
+    postForm("rooms", { name: box.value.trim() }).then(function (response) {
+      if (response.status === 401) {
+        location.href = "login.html";
+        return;
+      }
+      if (response.status === 400 || response.status === 409) {
+        return response.text().then(function (reason) { throw new Error(reason); });
+      }
+      if (!response.ok) { throw new Error("Could not create the room (error " + response.status + ")."); }
+      return response.json().then(function (room) {
+        box.value = "";
+        return loadRooms(room.id).then(changeRoom);
+      });
+    }).catch(function (error) {
+      alert(error.message);
+    });
+  }
+
   function logOut() {
     postForm("logout").then(function (response) {
       if (!response.ok && response.status !== 401) { throw new Error("error " + response.status); }
@@ -50,18 +99,21 @@
 
     // ws:// for http pages, wss:// (encrypted with TLS) for https pages.
     var protocol = (location.protocol === "https:") ? "wss://" : "ws://";
-    var url = protocol + location.host + "/chat-app/ws/chat";
+    var url = protocol + location.host + "/chat-app/ws/chat?room=" + document.getElementById("roomList").value;
 
     setStatus("Connecting...", "connecting");
-    socket = new WebSocket(url);
+    var connection = new WebSocket(url);
+    socket = connection;
 
     // Connection is open: the user can now chat.
-    socket.onopen = function () {
+    connection.onopen = function () {
+      if (socket !== connection) { return; }  // we already changed rooms
       setJoined(true);
     };
 
     // The server pushed something to us. It is JSON with a "type".
-    socket.onmessage = function (event) {
+    connection.onmessage = function (event) {
+      if (socket !== connection) { return; }
       var data = JSON.parse(event.data);
       if (data.type === "history") {
         clearChat();
@@ -80,7 +132,8 @@
     };
 
     // Connection closed (user left, server stopped, network problem, or login ended).
-    socket.onclose = function (event) {
+    connection.onclose = function (event) {
+      if (socket !== connection) { return; }
       socket = null;
       setJoined(false);
       setStatus("Not connected" + (event.reason ? ": " + event.reason : ""), "offline");
@@ -201,7 +254,7 @@
   // useRange = false -> all messages; true -> only between the From and To boxes.
   // Returns null if the range is not valid.
   function buildPdfUrl(useRange) {
-    var url = "/chat-app/history/pdf?zone=" + encodeURIComponent(userZone);
+    var url = "/chat-app/rooms/" + document.getElementById("roomList").value + "/history/pdf?zone=" + encodeURIComponent(userZone);
 
     if (useRange) {
       var from = document.getElementById("fromTime").value; // like "2026-12-14T10:30", or "" if empty
@@ -305,7 +358,7 @@
 
     // Join automatically after login.
     loadMe().then(function (loggedIn) {
-      if (loggedIn) { joinChat(); }
+      if (loggedIn) { return loadRooms().then(joinChat); }
     }).catch(function () {
       setStatus("Could not reach the server. Refresh the page to try again.", "offline");
     });
@@ -373,6 +426,10 @@ body {
   display: block;
   margin-top: 6px;
   font-size: 13px;
+}
+
+.new-room {
+  margin-top: 10px;
 }
 
 .status::before {
@@ -510,7 +567,7 @@ body {
 <body>
 
 <h2>CS7530 Chat Messages
-  <!-- Opens a preview of every saved message as a PDF (see ChatMessageController.downloadHistoryPdf) -->
+  <!-- Opens a preview of every saved message in the current room as a PDF (see ChatMessageController.downloadHistoryPdf) -->
   <button type="button" class="pdf-button" onclick="previewPdf(false)">Preview chat PDF</button>
 </h2>
 
@@ -525,10 +582,15 @@ body {
 <!-- Who is logged in, and buttons to join or leave the real-time chat -->
 <div class="join-bar">
   <label>Logged in as <strong id="myName"></strong></label>
+  <label>Room <select id="roomList" onchange="changeRoom()"></select></label>
   <button type="button" id="joinButton" class="pdf-button inline-button" onclick="joinChat()">Join chat</button>
   <button type="button" id="leaveButton" class="pdf-button inline-button close-button" onclick="leaveChat()">Leave</button>
   <button type="button" class="pdf-button inline-button close-button" onclick="logOut()">Log out</button>
   <span id="status" class="status offline"></span>
+  <div class="new-room">
+    <label>New room <input type="text" id="newRoomInput" maxlength="30" placeholder="e.g. java-help"></label>
+    <button type="button" class="pdf-button inline-button" onclick="createRoom()">Create</button>
+  </div>
 </div>
 
 <!-- Messages appear here in real time -->

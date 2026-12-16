@@ -18,6 +18,7 @@ import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.springframework.stereotype.Service;
 
 import com.cs7530.ChatApp.model.ChatMessage;
+import com.cs7530.ChatApp.model.Room;
 
 /**
  * Turns the chat history into a PDF file, using the Apache PDFBox library.
@@ -48,30 +49,27 @@ public class ChatPdfService {
 		this.decryptionService = decryptionService;
 	}
 
-	/** Build a PDF of ALL messages, with times in the server's time zone. */
-	public byte[] createChatHistoryPdf() throws IOException {
-		return createChatHistoryPdf(null, null, ZoneId.systemDefault());
-	}
-
 	/**
-	 * Build a PDF of the messages sent between "from" and "to" (both included),
+	 * Build a PDF of one room's messages sent between "from" and "to" (both included),
 	 * and return it as bytes, ready to send to the browser.
 	 *
+	 * @param room the chat room
 	 * @param from start, in the user's local time (null = from the first message)
 	 * @param to   end, in the user's local time (null = up to now)
 	 * @param zone the user's time zone, e.g. "America/New_York"
 	 */
-	public byte[] createChatHistoryPdf(LocalDateTime from, LocalDateTime to, ZoneId zone) throws IOException {
+	public byte[] createChatHistoryPdf(Room room, LocalDateTime from, LocalDateTime to, ZoneId zone) throws IOException {
 		// Local time + time zone = one exact moment (Instant), which we can compare with sentAt.
 		Instant fromInstant = (from == null) ? null : from.atZone(zone).toInstant();
 		Instant toInstant = (to == null) ? null : to.atZone(zone).toInstant();
-		List<ChatMessage> messages = chatHistoryService.findBetween(fromInstant, toInstant);
+		List<ChatMessage> messages = chatHistoryService.findBetween(room.getId(), fromInstant, toInstant);
 
 		// try-with-resources: the document is closed automatically at the end.
 		try (PDDocument document = new PDDocument()) {
 			PdfWriter writer = new PdfWriter(document);
 
 			writer.writeLine("CS7530 Chat History", writer.boldFont, TITLE_SIZE);
+			writer.writeLine("Room: " + room.getName(), writer.font, TEXT_SIZE);
 			writer.writeLine("Exported: " + LocalDateTime.now(zone).format(TIME_FORMAT), writer.font, TEXT_SIZE);
 			writer.writeLine("Time range: " + describe(from, "first message") + "  to  " + describe(to, "now"),
 					writer.font, TEXT_SIZE);

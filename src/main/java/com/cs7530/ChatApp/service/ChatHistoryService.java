@@ -1,54 +1,77 @@
 package com.cs7530.ChatApp.service;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
 
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import com.cs7530.ChatApp.model.AppUser;
 import com.cs7530.ChatApp.model.ChatMessage;
+import com.cs7530.ChatApp.model.Room;
+import com.cs7530.ChatApp.model.SavedMessage;
+import com.cs7530.ChatApp.repository.MessageRepository;
+import com.cs7530.ChatApp.repository.RoomRepository;
+import com.cs7530.ChatApp.repository.UserRepository;
 
-/**
- * Keeps the chat history in memory (a simple list).
- *
- * Note: memory is cleared when the app restarts. To keep history for good,
- * this list could be replaced by a database table (for example H2 or MySQL).
- */
+/** Saves and finds chat messages in the database, so the history survives a restart. */
 @Service
 public class ChatHistoryService {
 
-	// CopyOnWriteArrayList is a list that is safe when several users
-	// (several threads) use it at the same time.
-	private final List<ChatMessage> messages = new CopyOnWriteArrayList<>();
+	// The earliest and latest times we search for. Used when the user leaves a time box empty.
+	private static final Instant EARLIEST = Instant.parse("1970-01-02T00:00:00Z");
+	private static final Instant LATEST = Instant.parse("9999-12-30T00:00:00Z");
 
-	/** Save one encrypted message with the sender's name and the current time. */
-	public ChatMessage save(String sender, String encryptedText) {
-		ChatMessage message = new ChatMessage(sender, encryptedText, Instant.now());
-		messages.add(message);
-		return message;
-	}
+	private final MessageRepository messageRepository;
+	private final RoomRepository roomRepository;
+	private final UserRepository userRepository;
 
-	/** Return a read-only copy of all messages, oldest first. */
-	public List<ChatMessage> findAll() {
-		return List.copyOf(messages);
-	}
-
-	/** Return the newest "count" messages, oldest first (shown to people who just joined). */
-	public List<ChatMessage> findRecent(int count) {
-		List<ChatMessage> all = findAll();
-		return all.subList(Math.max(0, all.size() - count), all.size());
+	public ChatHistoryService(MessageRepository messageRepository, RoomRepository roomRepository,
+			UserRepository userRepository) {
+		this.messageRepository = messageRepository;
+		this.roomRepository = roomRepository;
+		this.userRepository = userRepository;
 	}
 
 	/**
-	 * Return the messages sent between two moments, oldest first.
-	 * Both ends are INCLUDED. A null end means "no limit on that side".
+	 * Save one encrypted message with the current time.
 	 *
-	 * (In SQL this would be: WHERE sent_at >= :from AND sent_at <= :to)
+	 * @Transactional: the database steps in this method all work, or none of them do.
 	 */
-	public List<ChatMessage> findBetween(Instant from, Instant to) {
-		return messages.stream()
-				.filter(m -> from == null || !m.sentAt().isBefore(from))
-				.filter(m -> to == null || !m.sentAt().isAfter(to))
-				.toList();
+	@Transactional
+	public ChatMessage save(Long roomId, String username, String encryptedText) {
+		Room room = roomRepository.findById(roomId).orElseThrow();
+		AppUser sender = userRepository.findByUsername(username).orElseThrow();
+		// The database keeps 6 digits after the second, so we cut the time to the same size.
+		Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+
+		messageRepository.save(new SavedMessage(room, sender, encryptedText, now));
+		return new ChatMessage(sender.getUsername(), encryptedText, now);
+	}
+
+	/** Return the newest "count" messages in a room, oldest first (shown to people who just joined). */
+	public List<ChatMessage> findRecent(Long roomId, int count) {
+		return messageRepository.findNewest(roomId, Limit.of(count)).reversed();
+	}
+
+	/**
+	 * Return a room's messages sent between two moments, oldest first.
+	 * Both ends are INCLUDED. A null end means "no limit on that side".
+	 */
+	public List<ChatMessage> findBetween(Long roomId, Instant from, Instant to) {
+		return messageRepository.findBetween(roomId, keepInRange(from, EARLIEST), keepInRange(to, LATEST));
+	}
+
+	/** Databases can't store times like the year 999999, so very early or late times are moved into range. */
+	private static Instant keepInRange(Instant time, Instant ifNull) {
+		if (time == null) {
+			return ifNull;
+		}
+		if (time.isBefore(EARLIEST)) {
+			return EARLIEST;
+		}
+		return time.isAfter(LATEST) ? LATEST : time;
 	}
 }

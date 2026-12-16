@@ -26,7 +26,12 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-security'
 	// Spring Data JPA: saves Java objects (user accounts) in database tables
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
-	// H2: an in-memory database, so local runs and tests need no setup
+	// Flyway: creates the tables from the SQL files in src/main/resources/db/migration
+	implementation 'org.springframework.boot:spring-boot-starter-flyway'
+	runtimeOnly 'org.flywaydb:flyway-mysql'
+	// MySQL: the production database
+	runtimeOnly 'com.mysql:mysql-connector-j'
+	// H2: a small built-in database, so local runs and tests need no setup
 	runtimeOnly 'com.h2database:h2'
 	// BouncyCastle: the AES cryptography provider
 	implementation 'org.bouncycastle:bcprov-jdk18on:1.87'

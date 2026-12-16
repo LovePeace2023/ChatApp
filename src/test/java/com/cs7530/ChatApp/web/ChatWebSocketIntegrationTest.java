@@ -34,6 +34,8 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.ActiveProfiles;
 
 import com.cs7530.ChatApp.model.ChatMessage;
+import com.cs7530.ChatApp.model.Room;
+import com.cs7530.ChatApp.repository.RoomRepository;
 import com.cs7530.ChatApp.service.ChatHistoryService;
 import com.cs7530.ChatApp.service.DecryptionService;
 
@@ -61,6 +63,9 @@ class ChatWebSocketIntegrationTest {
 	private DecryptionService decryption;
 
 	@Autowired
+	private RoomRepository rooms;
+
+	@Autowired
 	private JsonMapper jsonMapper;
 
 	@Test
@@ -82,7 +87,7 @@ class ChatWebSocketIntegrationTest {
 		assertThat(atAlice.get("text").asString()).isEqualTo(secret);
 
 		// The server stores only the encrypted text.
-		List<ChatMessage> saved = history.findRecent(1);
+		List<ChatMessage> saved = history.findRecent(generalRoomId(), 1);
 		assertThat(saved.get(0).sender()).isEqualTo("alice");
 		assertThat(saved.get(0).encryptedText()).doesNotContain(secret.substring(0, 20));
 		assertThat(decryption.decrypt(saved.get(0).encryptedText())).isEqualTo(secret);
@@ -113,6 +118,44 @@ class ChatWebSocketIntegrationTest {
 	}
 
 	@Test
+	void messagesStayInTheirRoom() throws Exception {
+		Room javaRoom = rooms.save(new Room("java-" + UUID.randomUUID().toString().substring(0, 8)));
+		TestClient alice = connectTo(logIn("Alice"), roomUri(javaRoom.getId()), null);
+		TestClient bob = connect("Bob"); // in the general room
+		alice.next("history");
+		bob.next("history");
+
+		alice.send("only for the java room");
+		assertThat(alice.next("chat").get("text").asString()).isEqualTo("only for the java room");
+		bob.send("only for general");
+
+		// The FIRST chat message that Bob gets is his own, so he never got Alice's.
+		assertThat(bob.next("chat").get("text").asString()).isEqualTo("only for general");
+		assertThat(history.findRecent(javaRoom.getId(), 10)).extracting(ChatMessage::sender).containsExactly("alice");
+
+		alice.close();
+		bob.close();
+	}
+
+	@Test
+	void unknownRoomIsClosed() throws Exception {
+		Browser alice = logIn("Alice");
+		for (String badRoom : List.of("999999", "abc", "")) {
+			TestClient client = connectTo(alice, roomUri(badRoom), null);
+			assertThat(client.closed.get(WAIT.toSeconds(), TimeUnit.SECONDS)).isEqualTo("1008 Room not found.");
+		}
+	}
+
+	@Test
+	void longestMessageFitsInTheDatabase() throws Exception {
+		TestClient alice = connect("Alice");
+		alice.next("history");
+		alice.send("\u4f60".repeat(1000)); // a Chinese character: 3 bytes each, the most per character
+		assertThat(alice.next("chat").get("text").asString()).hasSize(1000);
+		alice.close();
+	}
+
+	@Test
 	void tooLongMessageGetsAnErrorAndIsNotSent() throws Exception {
 		TestClient alice = connect("Alice");
 		alice.next("history");
@@ -125,7 +168,7 @@ class ChatWebSocketIntegrationTest {
 
 	@Test
 	void connectionWithoutALoginIsRefused() {
-		assertRefused(() -> connectTo(new Browser(), URI.create(baseUri() + "?name=alice"), null), 401);
+		assertRefused(() -> connectTo(new Browser(), URI.create(baseUri() + "&name=alice"), null), 401);
 	}
 
 	@Test
@@ -136,7 +179,7 @@ class ChatWebSocketIntegrationTest {
 
 	@Test
 	void nameInTheAddressIsIgnored() throws Exception {
-		TestClient mallory = connectTo(logIn("Mallory"), URI.create(baseUri() + "?name=alice"), null);
+		TestClient mallory = connectTo(logIn("Mallory"), URI.create(baseUri() + "&name=alice"), null);
 		mallory.next("history");
 		mallory.send("who am I?");
 		assertThat(mallory.next("chat").get("sender").asString()).isEqualTo("mallory");
@@ -158,7 +201,15 @@ class ChatWebSocketIntegrationTest {
 	// ---------- helpers ----------
 
 	private URI baseUri() {
-		return URI.create("ws://localhost:" + port + "/chat-app/ws/chat");
+		return roomUri(generalRoomId());
+	}
+
+	private URI roomUri(Object roomId) {
+		return URI.create("ws://localhost:" + port + "/chat-app/ws/chat?room=" + roomId);
+	}
+
+	private Long generalRoomId() {
+		return rooms.findByName("general").orElseThrow().getId();
 	}
 
 	private static void assertRefused(ThrowingCallable call, int status) {

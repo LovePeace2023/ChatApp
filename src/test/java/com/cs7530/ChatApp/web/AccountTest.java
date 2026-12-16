@@ -18,6 +18,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import com.cs7530.ChatApp.repository.MessageRepository;
 import com.cs7530.ChatApp.repository.UserRepository;
 
 /** Tests creating an account, logging in, and that private pages need a login. */
@@ -34,8 +35,12 @@ class AccountTest {
 	@Autowired
 	private UserRepository users;
 
+	@Autowired
+	private MessageRepository messages;
+
 	@BeforeEach
 	void startWithNoAccounts() {
+		messages.deleteAll(); // messages point to users (foreign key), so they must go first
 		users.deleteAll();
 	}
 
@@ -79,8 +84,9 @@ class AccountTest {
 
 	@Test
 	void privateAddressesNeedALogin() throws Exception {
-		mockMvc.perform(get("/history/pdf")).andExpect(status().isUnauthorized());
+		mockMvc.perform(get("/rooms/1/history/pdf")).andExpect(status().isUnauthorized());
 		mockMvc.perform(get("/me")).andExpect(status().isUnauthorized());
+		mockMvc.perform(get("/rooms")).andExpect(status().isUnauthorized());
 		mockMvc.perform(post("/receive-message").param("message", "x").with(csrf())).andExpect(status().isUnauthorized());
 		mockMvc.perform(get("/index.html").header("Accept", "text/html")).andExpect(redirectedUrl("/login.html"));
 	}
